@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Pre Check-in - Lovely Venice Apartments</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f5f5f5; margin:0; padding:0;}
+    .wrapper {max-width: 900px; margin: 0 auto; padding: 20px;}
+    .card {background:#fff; border-radius: 14px; padding:20px; box-shadow:0 4px 16px rgba(0,0,0,0.06);}
+    h1 {text-align:center; font-size:22px; margin-top:0;}
+    .subtitle {text-align:center; color:#555; font-size:14px; margin-bottom:20px;}
+    .grid-2 {display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+    .grid-3 {display:grid; grid-template-columns:repeat(3,1fr); gap:12px;}
+    .field {margin-bottom:14px;}
+    .label {display:block; font-size:13px; font-weight:600; margin-bottom:4px;}
+    .input, select {width:100%; padding:9px 10px; border-radius:8px; border:1px solid #ccc; font-size:14px;}
+    .input:focus, select:focus {outline:none; border-color:#d33; box-shadow:0 0 0 1px rgba(211,51,51,0.25);}
+    .guest-block {border:1px solid #ddd; border-radius:10px; padding:16px; margin:16px 0; background:#fafafa;}
+    .guest-title {margin:0 0 10px 0; font-size:15px; font-weight:600;}
+    .btn {padding:11px 18px; border-radius:999px; border:none; cursor:pointer; font-size:15px;}
+    .btn-add {background:#eee; color:#333; margin-bottom:8px;}
+    .btn-submit {background:#d33; color:#fff; width:100%; margin-top:20px;}
+    .note {font-size:11px; color:#777; margin-top:10px;}
+    .error {color:#d33; font-size:13px; margin-top:8px; text-align:center;}
+    .success {color:#046e04; font-size:13px; margin-top:8px; text-align:center;}
+    @media (max-width: 640px) {
+      .grid-2, .grid-3 {grid-template-columns:1fr;}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="card">
+      <h1>Pre Check-in</h1>
+      <p class="subtitle">
+        Compila questo modulo per permetterci di registrare il tuo arrivo.
+      </p>
+
+      <!-- ⚠️ CAMBIA QUI con il tuo endpoint Formspree, es. https://formspree.io/f/abcxyz -->
+      <form id="precheckinForm" action="https://formspree.io/f/TUO_ID_FORMSPREE" method="POST">
+        <!-- Appartamento -->
+        <div class="field">
+          <label class="label">Appartamento</label>
+          <select name="appartamento" required>
+            <option value="">Seleziona un appartamento</option>
+            <option>Station Apartment</option>
+            <option>Skyline Apartment</option>
+            <option>Dream Studio</option>
+            <option>Sweet Dream Apartment</option>
+          </select>
+        </div>
+
+        <!-- Dati soggiorno -->
+        <div class="grid-3">
+          <div class="field">
+            <label class="label">Data di arrivo</label>
+            <input class="input" type="date" name="dataArrivo" id="dataArrivo" required>
+          </div>
+          <div class="field">
+            <label class="label">Data di partenza</label>
+            <input class="input" type="date" name="dataPartenza" id="dataPartenza" required>
+          </div>
+          <div class="field">
+            <label class="label">Numero notti</label>
+            <input class="input" type="number" name="numeroNotti" id="numeroNotti" readonly>
+          </div>
+        </div>
+
+        <!-- Email ospite principale -->
+        <div class="field">
+          <label class="label">Email dell’ospite principale</label>
+          <input class="input" type="email" name="emailOspite" required>
+        </div>
+
+        <!-- Indirizzo di residenza principale -->
+        <div class="field">
+          <label class="label">Indirizzo di residenza (via, numero, città, CAP, paese)</label>
+          <input class="input" type="text" name="indirizzoResidenza">
+        </div>
+
+        <hr style="margin:20px 0; border:none; border-top:1px solid #e0e0e0;">
+
+        <!-- OSPITI (max 5) -->
+        <div id="guestsContainer"></div>
+
+        <!-- Impostazioni Formspree opzionali -->
+        <input type="hidden" name="_subject" value="Nuovo Pre Check-in ricevuto">
+        <input type="hidden" name="_format" value="plain">
+
+        <button type="submit" class="btn btn-submit">Invia Pre Check-in</button>
+        <div id="formStatus" class="error" style="display:none;"></div>
+        <p class="note">
+          Nota: per la registrazione in questura potrebbe essere necessario integrare i dati con ulteriori informazioni
+          (es. codici ISTAT, luogo rilascio documento, ecc.).
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Calcolo automatico notti
+    function calcolaNotti() {
+      const arrivo = document.getElementById("dataArrivo").value;
+      const partenza = document.getElementById("dataPartenza").value;
+      const nottiField = document.getElementById("numeroNotti");
+
+      if (arrivo && partenza) {
+        const d1 = new Date(arrivo);
+        const d2 = new Date(partenza);
+        const diffTime = d2.getTime() - d1.getTime();
+        const diffDays = diffTime / (1000 * 60 * 60 * 24);
+        nottiField.value = diffDays > 0 ? diffDays : "";
+      } else {
+        nottiField.value = "";
+      }
+    }
+
+    document.getElementById("dataArrivo").addEventListener("change", calcolaNotti);
+    document.getElementById("dataPartenza").addEventListener("change", calcolaNotti);
+
+    // Creazione blocchi ospiti (max 5)
+    const guestsContainer = document.getElementById("guestsContainer");
+    const MAX_GUESTS = 5;
+
+    function getCountryOptions() {
+      // ⚠️ ESEMPI. QUI PUOI AGGIUNGERE TUTTE LE CITTADINANZE/PAESI.
+      return `
+        <option value="">Seleziona paese</option>
+        <option value="IT">Italia</option>
+        <option value="FR">Francia</option>
+        <option value="DE">Germania</option>
+        <option value="ES">Spagna</option>
+        <option value="US">Stati Uniti</option>
+        <option value="GB">Regno Unito</option>
+        <option value="CH">Svizzera</option>
+        <option value="AT">Austria</option>
+      `;
+    }
+
+    function getComuneOptions() {
+      // ⚠️ ESEMPI. QUI PUOI INSERIRE TUTTI I COMUNI ITALIANI.
+      // Puoi far generare una lista completa a un programmatore usando un file JSON ufficiale.
+      return `
+        <option value="">Seleziona comune</option>
+        <option value="Venezia">Venezia</option>
+        <option value="Mestre">Mestre</option>
+        <option value="Marghera">Marghera</option>
+        <option value="Murano">Murano</option>
+        <option value="Burano">Burano</option>
+      `;
+    }
+
+    function createGuestBlock(index) {
+      const div = document.createElement("div");
+      div.className = "guest-block";
+      div.innerHTML = `
+        <h3 class="guest-title">Ospite ${index + 1}</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label class="label">Nome*</label>
+            <input class="input" name="ospite_${index+1}_nome" required>
+          </div>
+          <div class="field">
+            <label class="label">Cognome*</label>
+            <input class="input" name="ospite_${index+1}_cognome" required>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label class="label">Data di nascita*</label>
+            <input class="input" type="date" name="ospite_${index+1}_dataNascita" required>
+          </div>
+          <div class="field">
+            <label class="label">Cittadinanza*</label>
+            <select class="input" name="ospite_${index+1}_cittadinanza" required>
+              ${getCountryOptions()}
+            </select>
+          </div>
+          <div class="field">
+            <label class="label">Paese di nascita*</label>
+            <select class="input" name="ospite_${index+1}_paeseNascita" required>
+              ${getCountryOptions()}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="label">Comune di nascita (solo se nato in Italia)</label>
+            <select class="input" name="ospite_${index+1}_comuneNascita">
+              ${getComuneOptions()}
+            </select>
+          </div>
+          <div class="field">
+            <label class="label">Luogo di rilascio documento (testo libero)</label>
+            <input class="input" name="ospite_${index+1}_luogoRilascio">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="label">Tipo documento*</label>
+            <input class="input" name="ospite_${index+1}_tipoDocumento" required>
+          </div>
+          <div class="field">
+            <label class="label">Numero documento*</label>
+            <input class="input" name="ospite_${index+1}_numeroDocumento" required>
+          </div>
+        </div>
+      `;
+      return div;
+    }
+
+    // Aggiunge i 5 ospiti di base
+    for (let i = 0; i < MAX_GUESTS; i++) {
+      guestsContainer.appendChild(createGuestBlock(i));
+    }
+
+    // Messaggio di stato dopo submit (solo lato client, Formspree mostrerà la sua pagina di thank you)
+    document.getElementById("precheckinForm").addEventListener("submit", function() {
+      const status = document.getElementById("formStatus");
+      status.style.display = "block";
+      status.className = "success";
+      status.textContent = "Invio in corso... verrai reindirizzato alla pagina di conferma.";
+    });
+  </script>
+</body>
+</html>
